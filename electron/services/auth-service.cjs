@@ -8,6 +8,7 @@ const ROLE_PERMISSIONS = Object.freeze({
   FINANCE: ['finance.view', 'finance.manage', 'registry.view', 'registry.manage', 'crm.view', 'crm.billing.confirm'],
   MANAGER: ['finance.view', 'finance.manage', 'registry.view', 'registry.manage', 'users.view', 'crm.view', 'crm.manage', 'crm.quotes', 'crm.convert', 'crm.billing.confirm', 'crm.pipeline.manage', 'crm.goals.manage'],
   READONLY: ['finance.view', 'registry.view', 'crm.view'],
+  CRM: ['crm.view','crm.manage','crm.quotes','crm.convert'],
 });
 
 function normalizeLogin(value) { return String(value ?? '').trim().toLowerCase(); }
@@ -19,14 +20,15 @@ function safeEqualHex(a, b) {
     return aa.length > 0 && aa.length === bb.length && timingSafeEqual(aa, bb);
   } catch { return false; }
 }
+function effectiveRole(row) { return row?.commercial_only === 1 ? 'CRM' : row?.role; }
 function publicUser(row) {
   if (!row) return null;
-  return { id: row.id, login: row.login, name: row.name, role: row.role, active: Boolean(row.active), createdAt: row.created_at, updatedAt: row.updated_at };
+  return { id: row.id, login: row.login, name: row.name, role: effectiveRole(row), active: Boolean(row.active), createdAt: row.created_at, updatedAt: row.updated_at };
 }
 function permissionsForRole(role) { return [...(ROLE_PERMISSIONS[role] || [])]; }
 function hasPermission(user, permission) {
   if (!user || !Boolean(user.active)) return false;
-  const permissions = ROLE_PERMISSIONS[user.role] || [];
+  const permissions = ROLE_PERMISSIONS[effectiveRole(user)] || [];
   return permissions.includes('*') || permissions.includes(permission);
 }
 
@@ -99,12 +101,12 @@ function createAuthService({
       const expiresAt = current + sessionTtlMs;
       sessions.set(token, { userId: user.id, expiresAt });
       writeAudit(db, { action: 'auth.login', entity: 'user', entityId: user.id, actor: user, context: {} }, nowIso);
-      return { token, expiresAt, user: publicUser(user), permissions: permissionsForRole(user.role) };
+      return { token, expiresAt, user: publicUser(user), permissions: permissionsForRole(effectiveRole(user)) };
     },
     logout(token) { sessions.delete(String(token || '')); },
     session(token) {
       const user = requireSession(token);
-      return { user: publicUser(user), permissions: permissionsForRole(user.role) };
+      return { user: publicUser(user), permissions: permissionsForRole(effectiveRole(user)) };
     },
     require(token, permission) {
       const user = requireSession(token);
@@ -129,9 +131,28 @@ function createAuthService({
       const timestamp = nowIso();
       const id = String(idFactory('user'));
       db.prepare(`INSERT INTO users(id,login,name,role,password_hash,password_salt,active,created_at,updated_at)
-        VALUES (?,?,?,?,?,?,1,?,?)`).run(id, login, name, role, hashPassword(input.password, salt), salt, timestamp, timestamp);
+        VALUES (?,?,?,?,?,?,1,?,?)`).run(id, login, name, role==='CRM'?'READONLY':role, hashPassword(input.password, salt), salt, timestamp, timestamp);
+      if(role==='CRM')db.prepare('UPDATE users SET commercial_only=1 WHERE id=?').run(id);
       writeAudit(db, { action: 'user.create', entity: 'user', entityId: id, actor, context: { login, role } }, nowIso);
       return publicUser(getUserById(id));
+    },
+    updateUser(actorToken,userId,input={}) {
+      const actor=this.require(actorToken,'users.manage');
+      const target=getUserById(userId);
+      if(!target)throw new Error('user not found');
+      const login=input.login===undefined?target.login:normalizeLogin(input.login);
+      const name=input.name===undefined?target.name:String(input.name||'').trim();
+      if(!login||!name)throw new Error('login and name are required');
+      const duplicate=getUserByLogin(login);
+      if(duplicate&&duplicate.id!==target.id)throw new Error('login already exists');
+      const changePassword=input.password!==undefined&&input.password!=='';
+      if(changePassword)assertPassword(input.password);
+      const salt=changePassword?randomBytes(16).toString('hex'):target.password_salt;
+      const hash=changePassword?hashPassword(input.password,salt):target.password_hash;
+      db.prepare('UPDATE users SET login=?,name=?,password_hash=?,password_salt=?,updated_at=? WHERE id=?').run(login,name,hash,salt,nowIso(),target.id);
+      if(changePassword||login!==target.login)for(const [token,session] of sessions)if(session.userId===target.id&&token!==actorToken)sessions.delete(token);
+      writeAudit(db,{action:'user.update',entity:'user',entityId:target.id,actor,context:{loginChanged:login!==target.login,passwordChanged:changePassword}},nowIso);
+      return publicUser(getUserById(target.id));
     },
     setUserActive(actorToken, userId, active) {
       const actor = this.require(actorToken, 'users.manage');
