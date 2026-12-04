@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('financeiro', {
     logout: (token) => ipcRenderer.invoke('auth:logout', token),
     listUsers: (token) => ipcRenderer.invoke('auth:users:list', token),
     createUser: (token, input) => ipcRenderer.invoke('auth:users:create', token, input),
+    updateUser: (token, userId, input) => ipcRenderer.invoke('auth:users:update', token, userId, input),
     setUserActive: (token, userId, active) => ipcRenderer.invoke('auth:users:set-active', token, userId, active),
   },
   finance: {
