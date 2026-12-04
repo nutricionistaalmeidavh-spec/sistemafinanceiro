@@ -94,6 +94,7 @@ contextBridge.exposeInMainWorld('financeiro', {
     update: (token, id, input) => ipcRenderer.invoke('recurrence:update', token, id, input),
     setActive: (token, id, active) => ipcRenderer.invoke('recurrence:set-active', token, id, active),
     generate: (token, asOf) => ipcRenderer.invoke('recurrence:generate', token, asOf),
+    generateNext: (token, id, expectedDueAt) => ipcRenderer.invoke('recurrence:generate-next', token, id, expectedDueAt),
   },
   alerts: {
     list: (token, filters) => ipcRenderer.invoke('alerts:list', token, filters),
