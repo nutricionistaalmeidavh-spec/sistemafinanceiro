@@ -89,7 +89,7 @@ try {
     env: appEnv,
     timeout: 60000,
   });
-  const page = await app.firstWindow();
+  let page = await app.firstWindow();
   await page.setViewportSize({ width: 1440, height: 900 }).catch(() => {});
 
   for (const step of flow.steps) {
@@ -125,6 +125,27 @@ try {
     }
   }
 
+
+  // Capture the restart and recovery screen without adding to the 12 canonical screenshots.
+  const authEvidence=path.resolve('qa-artifacts/final/metrics');
+  fs.mkdirSync(authEvidence,{recursive:true});
+  await app.close();
+  app=null;
+  app=await electron.launch({executablePath,args:[path.resolve('electron/main.cjs')],cwd:root,env:{...appEnv,ARTISYS_QA_RESET:'0'},timeout:60000});
+  page=await app.firstWindow();
+  await page.getByLabel('Usuário',{exact:true}).waitFor({timeout:20000});
+  await page.getByRole('button',{name:'Esqueci minha senha'}).click();
+  await page.getByRole('heading',{name:'Recuperar senha'}).waitFor();
+  await page.getByLabel('E-mail',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Enviar código'}).waitFor();
+  await page.getByRole('button',{name:'Voltar ao login'}).click();
+  await page.getByLabel('Usuário',{exact:true}).fill('admin');
+  await page.getByLabel('Senha',{exact:true}).fill(qaPassword);
+  await page.getByRole('button',{name:'Entrar',exact:true}).click();
+  await page.getByTestId('app-shell').waitFor({timeout:20000});
+  await page.getByText('Banco Principal').first().waitFor({timeout:15000});
+  fs.writeFileSync(path.join(authEvidence,'auth-restart-recovery.json'),JSON.stringify({restartLogin:true,recoveryScreen:true,existingPassword:true,financialDataVisible:true}));
+  console.log('AUTH_REPRO: existing password and finance data preserved; recovery screen available');
 
   // CRM comercial end-to-end em fixture isolada; a venda ganha não deve gerar dinheiro.
   await page.getByTestId('nav-crm').click();
