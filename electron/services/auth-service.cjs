@@ -130,9 +130,11 @@ function createAuthService({
       const salt = randomBytes(16).toString('hex');
       const timestamp = nowIso();
       const id = String(idFactory('user'));
-      db.prepare(`INSERT INTO users(id,login,name,role,password_hash,password_salt,active,created_at,updated_at)
-        VALUES (?,?,?,?,?,?,1,?,?)`).run(id, login, name, role==='CRM'?'READONLY':role, hashPassword(input.password, salt), salt, timestamp, timestamp);
-      if(role==='CRM')db.prepare('UPDATE users SET commercial_only=1 WHERE id=?').run(id);
+      const passwordHash=hashPassword(input.password,salt);
+      if(role==='CRM')db.prepare(`INSERT INTO users(id,login,name,role,password_hash,password_salt,active,created_at,updated_at,commercial_only)
+        VALUES (?,?,?,?,?,?,1,?,?,1)`).run(id,login,name,'READONLY',passwordHash,salt,timestamp,timestamp);
+      else db.prepare(`INSERT INTO users(id,login,name,role,password_hash,password_salt,active,created_at,updated_at)
+        VALUES (?,?,?,?,?,?,1,?,?)`).run(id,login,name,role,passwordHash,salt,timestamp,timestamp);
       writeAudit(db, { action: 'user.create', entity: 'user', entityId: id, actor, context: { login, role } }, nowIso);
       return publicUser(getUserById(id));
     },
