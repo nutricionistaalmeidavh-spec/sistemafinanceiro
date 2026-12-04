@@ -34,3 +34,22 @@ test('bootstrap admin, authenticate and enforce finance permission', () => {
   assert.throws(() => auth.require(analystSession.token, 'users.manage'), /permission denied/i);
   db.close();
 });
+
+test('recovery changes only primary admin credentials and revokes existing admin sessions',()=>{
+  const db=setup();
+  try{
+    const auth=createAuthService({db,idFactory:()=> 'secondary-qa'});
+    auth.bootstrapAdmin({password:'Old-password-2026',name:'Admin QA'});
+    const old=auth.authenticate('admin','Old-password-2026');
+    const secondary=auth.createUser(old.token,{name:'Finance QA',login:'financeqa',password:'Other-password-2026',role:'FINANCE'});
+    const secondarySession=auth.authenticate('financeqa','Other-password-2026');
+    assert.equal(auth.canRecoverPrimary(),true);
+    auth.resetPrimaryPassword('New-password-2026');
+    assert.throws(()=>auth.session(old.token),/authentication required/);
+    assert.throws(()=>auth.authenticate('admin','Old-password-2026'),/invalid login or password/);
+    assert.equal(auth.authenticate('admin','New-password-2026').user.id,'local-admin');
+    assert.equal(auth.session(secondarySession.token).user.id,secondary.id);
+    assert.equal(db.prepare("SELECT count(*) n FROM users").get().n,2);
+    assert.equal(db.prepare("SELECT count(*) n FROM audit_log WHERE action='auth.password.recovery'").get().n,1);
+  }finally{db.close();}
+});

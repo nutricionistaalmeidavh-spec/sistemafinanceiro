@@ -141,6 +141,7 @@ function createLicenseService({dataDir,publicKey,legacyPublicKeys=[],now=Date.no
     if(!state.active)throw new Error(state.message||'Licença necessária.');
     return state;
   }
-  return {status,activate,activateFromCatalog,requireActive};
+  function getRecoveryProof(){requireActive();return fs.readFileSync(filePath,'utf8').trim();}
+  return {status,activate,activateFromCatalog,requireActive,getRecoveryProof};
 }
 module.exports={createLicenseService,decodeLicense,unlockSealedTrial,licenseFingerprint,normalizeCode,PRODUCT,CATALOG_URL};
