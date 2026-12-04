@@ -14,10 +14,13 @@ O emissor usa Node.js 22+, Ed25519, scrypt e AES-256-GCM. A chave privada deve e
 node scripts/issue-license.mjs \
   --private-key /seguro/issuer-private.pem \
   --customer "Cliente" \
+  --email cliente@exemplo.com \
   --type TRIAL \
   --days 14 \
   --out-code /seguro/codigo-do-cliente.txt
 ```
+
+O e-mail de recuperação do titular é obrigatório em todas as novas emissões. Ele é normalizado e incluído na licença assinada, dentro do catálogo cifrado. O Worker de recuperação aceita esse endereço automaticamente, mesmo sem linha de vínculo manual no D1. Licenças antigas sem e-mail exigem vínculo administrativo após conferir o titular; não reemitir nem substituir o código existente.
 
 Tipos: `TRIAL` por 1 a 14 dias, `TERM` por N dias (por exemplo `--days 365`) e `PERPETUAL` sem vencimento. Todos usam o mesmo instalador.
 
