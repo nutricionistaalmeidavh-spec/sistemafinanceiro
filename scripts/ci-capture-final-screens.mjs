@@ -8,6 +8,7 @@ import { summarizeRenderInteraction } from './qa-render-metrics.mjs';
 const root = process.cwd();
 const output = path.resolve('qa-artifacts/final/screenshots');
 const flow = JSON.parse(fs.readFileSync('qa/flows/final-screens.json', 'utf8'));
+const reportFrom=new Date(Date.now()-30*86400000).toISOString().slice(0,10);
 const qaPassword = process.env.ARTISYS_QA_PASSWORD || `Qa-${randomBytes(18).toString('hex')}`;
 const packagedExecutable = process.platform === 'win32'
   ? path.resolve('release/win-unpacked/ArtiSys Financeiro.exe')
@@ -99,7 +100,8 @@ try {
       case 'fill': {
         const value = step.valueFromEnv === 'ARTISYS_QA_PASSWORD'
           ? qaPassword
-          : step.valueFromEnv
+          : step.valueFromEnv === 'ARTISYS_QA_REPORT_FROM' ? reportFrom
+            : step.valueFromEnv
             ? process.env[step.valueFromEnv]
             : step.value ?? '';
         if (value == null) throw new Error(`Missing QA value for ${step.valueFromEnv}`);
