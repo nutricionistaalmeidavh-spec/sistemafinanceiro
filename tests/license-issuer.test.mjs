@@ -18,7 +18,7 @@ function fixture(type,days=14){
   fs.writeFileSync(publicFile,publicKey.export({format:'pem',type:'spki'}));
   const result=spawnSync(process.execPath,[
     'scripts/issue-license.mjs','--private-key',privateFile,'--public-key',publicFile,
-    '--customer','Cliente QA','--type',type,'--days',String(days),
+    '--customer','Cliente QA','--email','Cliente.QA@example.test','--type',type,'--days',String(days),
     '--out-code',outputFile,'--catalog',catalogFile
   ],{encoding:'utf8'});
   assert.equal(result.status,0,result.stderr||result.stdout);
@@ -38,6 +38,8 @@ test('emite codigo curto de 16 caracteres sem precisar recompilar o instalador',
     assert.equal(f.service.status().active,false);
     const state=await f.service.activateFromCatalog(f.code);
     assert.equal(state.active,true);
+    const proof=JSON.parse(Buffer.from(f.service.getRecoveryProof(),'base64url').toString('utf8'));
+    assert.equal(proof.payload.recoveryEmail,'cliente.qa@example.test');
     assert.equal(state.type,'TRIAL');
     assert.ok(state.daysRemaining>=13&&state.daysRemaining<=14);
     const offline=createLicenseService({dataDir:path.join(f.dir,'userData'),publicKey:f.publicKey});
@@ -83,9 +85,23 @@ test('emissor recusa chave privada incompatível com app',()=>{
     const priv=path.join(dir,'private.pem'),pub=path.join(dir,'public.pem');
     fs.writeFileSync(priv,privateKey.export({format:'pem',type:'pkcs8'}));
     fs.writeFileSync(pub,publicKey.export({format:'pem',type:'spki'}));
-    const result=spawnSync(process.execPath,['scripts/issue-license.mjs','--private-key',priv,'--public-key',pub,'--customer','QA',
+    const result=spawnSync(process.execPath,['scripts/issue-license.mjs','--private-key',priv,'--public-key',pub,'--customer','QA','--email','qa@example.test',
       '--out-code',path.join(dir,'code.txt'),'--catalog',path.join(dir,'catalog.json')],{encoding:'utf8'});
     assert.notEqual(result.status,0);
     assert.match(result.stderr,/não corresponde/i);
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('emissor exige email valido antes de gerar qualquer codigo ou modificar o catalogo',()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'artisys-email-required-'));
+ try{
+  const {privateKey,publicKey}=generateKeyPairSync('ed25519');
+  const priv=path.join(dir,'private.pem'),pub=path.join(dir,'public.pem'),catalog=path.join(dir,'catalog.json'),out=path.join(dir,'code.txt');
+  fs.writeFileSync(priv,privateKey.export({format:'pem',type:'pkcs8'}));fs.writeFileSync(pub,publicKey.export({format:'pem',type:'spki'}));
+  const original=JSON.stringify({version:1,product:'artisys-financeiro',entries:{}});fs.writeFileSync(catalog,original);
+  for(const email of [[],['--email',''],['--email','sem-arroba'],['--email','duplo@@example.test']]){
+   const result=spawnSync(process.execPath,['scripts/issue-license.mjs','--private-key',priv,'--public-key',pub,'--customer','QA','--type','PERPETUAL','--out-code',out,'--catalog',catalog,...email],{encoding:'utf8'});
+   assert.notEqual(result.status,0);assert.match(result.stderr,/e-mail de recuperação/i);assert.equal(fs.existsSync(out),false);assert.equal(fs.readFileSync(catalog,'utf8'),original);
+  }
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
