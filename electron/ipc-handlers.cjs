@@ -24,6 +24,7 @@ function registerIpcHandlers({ ipcMain, app, dialog, database, auth, finance, re
   ipcMain.handle('auth:logout', (_event, token) => auth.logout(token));
   ipcMain.handle('auth:users:list', (_event, token) => auth.listUsers(token));
   ipcMain.handle('auth:users:create', (_event, token, input) => auth.createUser(token, input));
+  ipcMain.handle('auth:users:update', (_event, token, userId, input) => auth.updateUser(token, userId, input));
   ipcMain.handle('auth:users:set-active', (_event, token, userId, active) => auth.setUserActive(token, userId, active));
 
   // CRM is an isolated commercial domain; only confirmation calls FinanceService.
@@ -263,7 +264,7 @@ function registerIpcHandlers({ ipcMain, app, dialog, database, auth, finance, re
   ipcMain.handle('lan:pairing-code', (_event, token) => { const actor = auth.require(token, 'system.manage'); return lan.createPairingCode(actor); });
 
   ipcMain.handle('registry:customers:list', (_event, token, filters) => { auth.require(token, 'registry.view'); return registry.listCustomers(filters || {}); });
-  ipcMain.handle('registry:customers:page', (_event, token, filters) => { auth.require(token, 'registry.view'); return registry.listCustomersPage(filters || {}); });
+  ipcMain.handle('registry:customers:page', (_event, token, filters) => { try { auth.require(token, 'registry.view'); } catch { auth.require(token, 'crm.view'); } return registry.listCustomersPage(filters || {}); });
   ipcMain.handle('registry:customers:get', (_event, token, id) => { auth.require(token, 'registry.view'); return registry.getCustomer(id); });
   ipcMain.handle('registry:customers:save', (_event, token, input) => { const actor = auth.require(token, 'registry.manage'); return registry.saveCustomer(input, actor); });
   ipcMain.handle('registry:customers:set-active', (_event, token, id, active) => { const actor = auth.require(token, 'registry.manage'); return registry.setCustomerActive(id, active, actor); });
