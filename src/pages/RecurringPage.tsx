@@ -29,7 +29,7 @@ export default function RecurringPage({token,session,onOpenEntry}:Props){
   useEffect(()=>{
     let amountCents=0;
     try{amountCents=toCents(form.amount);}catch{setDraftDates([]);return;}
-    if(amountCents<=0||!/^\\d{4}-\\d{2}-\\d{2}$/.test(form.startDate)){setDraftDates([]);return;}
+    if(amountCents<=0||!/^\d{4}-\d{2}-\d{2}$/.test(form.startDate)){setDraftDates([]);return;}
     let cancelled=false;
     void api.recurrence.preview(token,{startDate:form.startDate,dueDay:Number(form.dueDay),
       intervalMonths:Number(form.intervalMonths),intervalDays:form.intervalDays?Number(form.intervalDays):null,

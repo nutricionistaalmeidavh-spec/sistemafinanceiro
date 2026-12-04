@@ -3,6 +3,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const { DatabaseService } = require('./services/database.cjs');
+const { createPasswordRecovery } = require('./services/password-recovery.cjs');
 const { createAuthService } = require('./services/auth-service.cjs');
 const { createLicenseService } = require('./services/license-service.cjs');
 const { createUpdateService } = require('./services/update-service.cjs');
@@ -116,6 +117,9 @@ app.whenReady().then(async () => {
   const licensedIpc={handle(channel,handler){
     ipcMain.handle(channel,(...args)=>{license.requireActive();return handler(...args);});
   }};
+  const recovery=createPasswordRecovery({license,auth});
+  licensedIpc.handle('auth:recovery:request',(_event,email)=>recovery.request(email));
+  licensedIpc.handle('auth:recovery:confirm',(_event,input)=>recovery.confirm(input));
   registerIpcHandlers({ ipcMain:licensedIpc, app, dialog, database, auth, finance, registry, crm, crmIntelligence, cashflow, analytics, recurrence, alerts, reports, backup, lan: lanService, documents, statements, workspace: workspaceService });
   registerPlanningIpcHandlers({ ipcMain:licensedIpc, auth, planning, attachmentOcr });
   const updates=createUpdateService({

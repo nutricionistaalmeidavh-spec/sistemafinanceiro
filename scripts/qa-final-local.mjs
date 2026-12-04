@@ -11,6 +11,7 @@ const qaCli = path.resolve(root, 'node_modules/@artisys/qa/src/cli.mjs');
 const qaOutputRoot = path.resolve(root, 'qa-artifacts/final');
 
 const env = { ...process.env };
+if (!env.ARTISYS_QA_REPORT_FROM) env.ARTISYS_QA_REPORT_FROM = new Date(Date.now()-30*86400000).toISOString().slice(0,10);
 // Electron must run as Electron, not as a Node subprocess. Some shells/tools leave
 // this variable set and Playwright then reports only "Process failed to launch!".
 delete env.ELECTRON_RUN_AS_NODE;

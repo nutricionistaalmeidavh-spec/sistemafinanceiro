@@ -8,6 +8,7 @@ import { summarizeRenderInteraction } from './qa-render-metrics.mjs';
 const root = process.cwd();
 const output = path.resolve('qa-artifacts/final/screenshots');
 const flow = JSON.parse(fs.readFileSync('qa/flows/final-screens.json', 'utf8'));
+const reportFrom=new Date(Date.now()-30*86400000).toISOString().slice(0,10);
 const qaPassword = process.env.ARTISYS_QA_PASSWORD || `Qa-${randomBytes(18).toString('hex')}`;
 const packagedExecutable = process.platform === 'win32'
   ? path.resolve('release/win-unpacked/ArtiSys Financeiro.exe')
@@ -88,7 +89,7 @@ try {
     env: appEnv,
     timeout: 60000,
   });
-  const page = await app.firstWindow();
+  let page = await app.firstWindow();
   await page.setViewportSize({ width: 1440, height: 900 }).catch(() => {});
 
   for (const step of flow.steps) {
@@ -99,7 +100,8 @@ try {
       case 'fill': {
         const value = step.valueFromEnv === 'ARTISYS_QA_PASSWORD'
           ? qaPassword
-          : step.valueFromEnv
+          : step.valueFromEnv === 'ARTISYS_QA_REPORT_FROM' ? reportFrom
+            : step.valueFromEnv
             ? process.env[step.valueFromEnv]
             : step.value ?? '';
         if (value == null) throw new Error(`Missing QA value for ${step.valueFromEnv}`);
@@ -123,6 +125,27 @@ try {
     }
   }
 
+
+  // Capture the restart and recovery screen without adding to the 12 canonical screenshots.
+  const authEvidence=path.resolve('qa-artifacts/final/metrics');
+  fs.mkdirSync(authEvidence,{recursive:true});
+  await app.close();
+  app=null;
+  app=await electron.launch({executablePath,args:[path.resolve('electron/main.cjs')],cwd:root,env:{...appEnv,ARTISYS_QA_RESET:'0'},timeout:60000});
+  page=await app.firstWindow();
+  await page.getByLabel('Usuário',{exact:true}).waitFor({timeout:20000});
+  await page.getByRole('button',{name:'Esqueci minha senha'}).click();
+  await page.getByRole('heading',{name:'Recuperar senha'}).waitFor();
+  await page.getByLabel('E-mail',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Enviar código'}).waitFor();
+  await page.getByRole('button',{name:'Voltar ao login'}).click();
+  await page.getByLabel('Usuário',{exact:true}).fill('admin');
+  await page.getByLabel('Senha',{exact:true}).fill(qaPassword);
+  await page.getByRole('button',{name:'Entrar',exact:true}).click();
+  await page.getByTestId('app-shell').waitFor({timeout:20000});
+  await page.getByText('Banco Principal').first().waitFor({timeout:15000});
+  fs.writeFileSync(path.join(authEvidence,'auth-restart-recovery.json'),JSON.stringify({restartLogin:true,recoveryScreen:true,existingPassword:true,financialDataVisible:true}));
+  console.log('AUTH_REPRO: existing password and finance data preserved; recovery screen available');
 
   // CRM comercial end-to-end em fixture isolada; a venda ganha não deve gerar dinheiro.
   await page.getByTestId('nav-crm').click();
@@ -353,6 +376,29 @@ try {
     console.log('REACT_RENDER_INTERACTIONS_OK '+JSON.stringify({count:financeInteractions.length,cancelIpc:financeInteractions.find(x=>x.interaction==='finance-cancel')?.ipc}));
     console.log('REACT_RENDER_PROFILER_OK '+JSON.stringify(Object.fromEntries(Object.entries(renders).map(([name,v])=>[name,{commits:v.commits,totalMs:v.totalMs,maxMs:v.maxMs}]))));
   }
+
+  // Exercise the actual access editor, restricted login and menu visibility.
+  await page.getByTestId('nav-users').click();
+  await page.getByRole('button',{name:'Novo usuário'}).click();
+  const accessForm=page.getByTestId('user-access-form');
+  await accessForm.getByLabel('Nome',{exact:true}).fill('Comercial restrito QA');
+  await accessForm.getByLabel('Login',{exact:true}).fill('comercial.restrito.qa');
+  await accessForm.getByLabel('Senha',{exact:true}).fill(qaPassword);
+  await accessForm.getByRole('button',{name:'Comercial',exact:true}).click();
+  await accessForm.getByRole('button',{name:'Criar usuário',exact:true}).click();
+  await page.getByRole('row').filter({hasText:'Comercial restrito QA'}).waitFor({timeout:15000});
+  await page.getByTestId('logout').click();
+  await page.getByLabel('Usuário',{exact:true}).fill('comercial.restrito.qa');
+  await page.getByLabel('Senha',{exact:true}).fill(qaPassword);
+  await page.getByRole('button',{name:'Entrar',exact:true}).click();
+  await page.getByTestId('page-crm').waitFor({timeout:20000});
+  for(const nav of ['finance','dashboard','users','system','registry'])if(await page.getByTestId('nav-'+nav).count())throw new Error('Unexpected navigation access: '+nav);
+  await page.getByTestId('logout').click();
+  await page.getByLabel('Usuário',{exact:true}).fill('admin');
+  await page.getByLabel('Senha',{exact:true}).fill(qaPassword);
+  await page.getByRole('button',{name:'Entrar',exact:true}).click();
+  await page.getByTestId('app-shell').waitFor({timeout:20000});
+  console.log('GRANULAR_ACCESS_UI_OK');
 
   // Mobile-first and keyboard regression check against the real Electron renderer.
   await page.setViewportSize({width:390,height:844});

@@ -119,6 +119,24 @@ function createAuthService({
       writeAudit(db, { action: 'auth.login', entity: 'user', entityId: user.id, actor: user, context: {} }, nowIso);
       return { token, expiresAt, user: publicUser(user), permissions: effectivePermissions(user) };
     },
+    canRecoverPrimary() {
+      const user=getUserById('local-admin');
+      return Boolean(user&&user.active&&user.role==='ADMIN');
+    },
+    resetPrimaryPassword(password) {
+      assertPassword(password);
+      if(password.length>256||!this.canRecoverPrimary())throw new Error('Administrador principal indisponível.');
+      const salt=randomBytes(16).toString('hex'),hash=hashPassword(password,salt);
+      const user=getUserById('local-admin');
+      db.exec('BEGIN IMMEDIATE');
+      try{
+        db.prepare('UPDATE users SET password_hash=?,password_salt=?,updated_at=? WHERE id=?').run(hash,salt,nowIso(),user.id);
+        writeAudit(db,{action:'auth.password.recovery',entity:'user',entityId:user.id,actor:user,context:{}},nowIso);
+        db.exec('COMMIT');
+      }catch(err){db.exec('ROLLBACK');throw err;}
+      for(const [token,session] of sessions)if(session.userId===user.id)sessions.delete(token);
+      failures.delete(user.login);
+    },
     logout(token) { sessions.delete(String(token || '')); },
     session(token) {
       const user = requireSession(token);
