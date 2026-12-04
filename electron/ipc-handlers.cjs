@@ -168,7 +168,8 @@ function registerIpcHandlers({ ipcMain, app, dialog, database, auth, finance, re
   ipcMain.handle('recurrence:list', (_event, token, filters) => { auth.require(token, 'finance.view'); return recurrence.listRules(filters || {}); });
   ipcMain.handle('recurrence:upcoming', (_event, token, filters) => { auth.require(token, 'finance.view'); return recurrence.listUpcoming(filters || {}); });
   ipcMain.handle('recurrence:preview', (_event, token, input) => { auth.require(token, 'finance.view'); return recurrence.previewRule(input || {}); });
-  ipcMain.handle('recurrence:create', (event, token, input) => { const actor = auth.require(token, 'finance.manage'); return broadcast(event, recurrence.createRule(input, actor)); });
+  ipcMain.handle('recurrence:create', (event, token, input) => { const actor = auth.require(token, 'finance.manage'); return broadcast(event, input?.registerFirst === true ? recurrence.createCommittedRule(input, actor) : recurrence.createRule(input, actor)); });
+  ipcMain.handle('recurrence:generate-next', (event, token, id, expectedDueAt) => { const actor = auth.require(token, 'finance.manage'); return broadcast(event, recurrence.generateNext(id, expectedDueAt, actor)); });
   ipcMain.handle('recurrence:update', (event, token, id, input) => { const actor = auth.require(token, 'finance.manage'); return broadcast(event, recurrence.updateRule(id, input, actor)); });
   ipcMain.handle('recurrence:set-active', (event, token, id, active) => { const actor = auth.require(token, 'finance.manage'); return broadcast(event, recurrence.setRuleActive(id, active, actor)); });
   ipcMain.handle('recurrence:generate', (event, token, asOf) => { const actor = auth.require(token, 'finance.manage'); return broadcast(event, recurrence.generateDue({ asOf, actor })); });
