@@ -112,10 +112,10 @@ function createRecurrenceService({ db, finance, now = () => new Date().toISOStri
     writeAudit(db,{action:active?'recurrence.enable':'recurrence.pause',entity:'recurring-rule',entityId:String(id),actor,context:{}},nowIso);
     return mapRule(db.prepare('SELECT * FROM recurring_rules WHERE id=?').get(String(id)));
   }
-  function generateDue({ asOf = localDay(nowIso()), actor = null } = {}) {
+  function generateDue({ asOf = localDay(nowIso()), actor = null, ruleId = null, withinTransaction = false } = {}) {
     const limit = validDate(asOf, 'generation date');
-    return withTransaction(db, () => {
-      const rules = db.prepare('SELECT * FROM recurring_rules WHERE active=1 AND next_due_at<=? ORDER BY next_due_at,id').all(limit);
+    const run = () => {
+      const rules = ruleId == null ? db.prepare('SELECT * FROM recurring_rules WHERE active=1 AND next_due_at<=? ORDER BY next_due_at,id').all(limit) : db.prepare('SELECT * FROM recurring_rules WHERE active=1 AND next_due_at<=? AND id=?').all(limit,String(ruleId));
       const generated = [];
       for (const initial of rules) {
         let rule = initial;
@@ -136,6 +136,24 @@ function createRecurrenceService({ db, finance, now = () => new Date().toISOStri
       }
       if (generated.length) writeAudit(db, { action: 'recurrence.generate', entity: 'recurring-rule', entityId: null, actor, context: { asOf: limit, generated: generated.length } }, nowIso);
       return generated;
+    };
+    return withinTransaction ? run() : withTransaction(db,run);
+  }
+  function createCommittedRule(input,actor=null) {
+    return withTransaction(db,()=>{
+      const rule=createRule(input,actor);
+      const today=localDay(nowIso());
+      generateDue({asOf:rule.nextDueAt>today?rule.nextDueAt:today,ruleId:rule.id,actor,withinTransaction:true});
+      return mapRule(db.prepare('SELECT * FROM recurring_rules WHERE id=?').get(rule.id));
+    });
+  }
+  function generateNext(id,expectedDueAt,actor=null) {
+    const expected=validDate(expectedDueAt,'expected due date');
+    return withTransaction(db,()=>{
+      const row=db.prepare('SELECT * FROM recurring_rules WHERE id=?').get(String(id));
+      if(!row)throw new Error('recurring rule not found');
+      if(!row.active||row.next_due_at!==expected||lifecycleStatus(row)!=='ACTIVE')return [];
+      return generateDue({asOf:expected,ruleId:id,actor,withinTransaction:true});
     });
   }
   // Somente previsoes: nao grava entradas e nunca altera saldos realizados.
@@ -162,7 +180,7 @@ function createRecurrenceService({ db, finance, now = () => new Date().toISOStri
     return schedule.forecastRule(spec,{nextDueAt:due,generatedCount:0,maxOccurrences:input.maxOccurrences||null,
       endDate:input.endDate||null,active:true},{from:spec.startDate,to:schedule.addMonthsClamped(spec.startDate,36,Number(spec.startDate.slice(-2))),limit:3});
   }
-  return { createRule, updateRule, listRules, setRuleActive, generateDue, listUpcoming, previewRule };
+  return { createRule, createCommittedRule, generateNext, updateRule, listRules, setRuleActive, generateDue, listUpcoming, previewRule };
 }
 
 module.exports = { createRecurrenceService, addMonths, firstDue };
