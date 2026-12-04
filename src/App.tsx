@@ -54,14 +54,14 @@ export default function App() {
     if (!api) return;
     const saved = sessionStorage.getItem('financeiro-token');
     if (!saved) { setRestoring(false); return; }
-    api.auth.session(saved).then((current) => { setToken(saved); setSession(current); }).catch(() => sessionStorage.removeItem('financeiro-token')).finally(() => setRestoring(false));
+    api.auth.session(saved).then((current) => { setToken(saved); setSession(current);setPage(can(current,'finance.view')?'dashboard':'crm'); }).catch(() => sessionStorage.removeItem('financeiro-token')).finally(() => setRestoring(false));
   }, [api]);
 
   if (!api) return <Preview/>;
   if (!licenseStatus) return <><UpdateNotice/><main className="auth-shell"><div className="auth-card"><h1>Sistema Financeiro</h1><p className="muted">Verificando ativação…</p></div></main></>;
   if (!licenseStatus.active) return <><UpdateNotice/><LicenseScreen status={licenseStatus} onActivated={setLicenseStatus}/></>;
   if (restoring) return <><UpdateNotice/><main className="auth-shell"><div className="auth-card"><h1>Sistema Financeiro</h1><p className="muted">Restaurando sessão local…</p></div></main></>;
-  if (!session || !token) return <><UpdateNotice/><AuthScreen onAuthenticated={(nextToken, nextSession) => { setToken(nextToken); setSession(nextSession); }}/></>;
+  if (!session || !token) return <><UpdateNotice/><AuthScreen onAuthenticated={(nextToken, nextSession) => { setToken(nextToken); setSession(nextSession);setPage(can(nextSession,'finance.view')?'dashboard':'crm');setShowFirstUse(false);setShowCrmTour(false); }}/></>;
 
   async function openFirstUse(){
     if(!api||!session||!token||!can(session,'finance.manage'))return;
@@ -83,6 +83,7 @@ export default function App() {
     setPage('crm');setMobileNavOpen(false);
     setShowCrmTour(true);setCrmTourRun(v=>v+1);
   }
+  const financeVisible=can(session,'finance.view');
   const showUsers = can(session, 'users.view');
   const showSystem = can(session, 'system.manage');
   async function logout() { await window.financeiro!.auth.logout(token); sessionStorage.removeItem('financeiro-token'); setToken(''); setSession(null); }
@@ -98,12 +99,12 @@ export default function App() {
     <aside className={`sidebar ${mobileNavOpen?'mobile-open':''}`} data-testid="app-sidebar">
       <div className="sidebar-brand"><div className="brand-mark mini"><WalletCards size={20}/></div><div><strong>ArtiSys</strong><small>Financeiro</small></div></div>
       <nav aria-label="Navegação principal">
-        {group('Visão geral', <>{nav('dashboard','Dashboard',<Database size={18}/>)}{nav('alerts','Alertas',<BellRing size={18}/>)}</>)}
+        {financeVisible&&group('Visão geral', <>{nav('dashboard','Dashboard',<Database size={18}/>)}{nav('alerts','Alertas',<BellRing size={18}/>)}</>)}
         {can(session,'crm.view')&&group('Comercial', <>{nav('crm','CRM e Vendas',<Briefcase size={18}/>)}</>)}
-        {group('Lançamentos', <>{nav('finance','Pagar / Receber',<ReceiptText size={18}/>)}{nav('recurring','Recorrências',<Repeat2 size={18}/>)}</>)}
-        {group('Contas e caixa', <>{nav('cashflow','Contas e saldos',<ArrowLeftRight size={18}/>)}{nav('statements','Extratos',<FileInput size={18}/>)}</>)}
-        {group('Análises', <>{nav('dre','DRE',<BarChart3 size={18}/>)}{nav('reports','Relatórios',<FileText size={18}/>)}</>)}
-        {group('Configuração e avançado', <>{nav('registry','Cadastros',<Users size={18}/>)}{nav('planning','Planejamento',<BarChart3 size={18}/>)}{nav('workspace','Workspace',<Folder size={18}/>)}</>)}
+        {financeVisible&&group('Lançamentos', <>{nav('finance','Pagar / Receber',<ReceiptText size={18}/>)}{nav('recurring','Recorrências',<Repeat2 size={18}/>)}</>)}
+        {financeVisible&&group('Contas e caixa', <>{nav('cashflow','Contas e saldos',<ArrowLeftRight size={18}/>)}{nav('statements','Extratos',<FileInput size={18}/>)}</>)}
+        {financeVisible&&group('Análises', <>{nav('dre','DRE',<BarChart3 size={18}/>)}{nav('reports','Relatórios',<FileText size={18}/>)}</>)}
+        {financeVisible&&group('Configuração e avançado', <>{nav('registry','Cadastros',<Users size={18}/>)}{nav('planning','Planejamento',<BarChart3 size={18}/>)}{nav('workspace','Workspace',<Folder size={18}/>)}</>)}
         {(showUsers || showSystem) && group('Administração', <>{showUsers && nav('users','Acessos',<Users size={18}/>)}{showSystem && nav('system','Sistema',<Settings size={18}/>)}</>)}
         {can(session,'crm.view')&&group('Ajuda', <button type="button" data-testid="nav-crm-tour" onClick={launchCrmTour}><BookOpen size={18}/><span>Tour do CRM</span></button>)}
       </nav>
@@ -111,7 +112,7 @@ export default function App() {
     </aside>
     <main className="content">
       {firstUseError&&<div role="alert" className="error-box">Não foi possível abrir o guia: {firstUseError} <button type="button" onClick={()=>void openFirstUse()}>Tentar novamente</button></div>}
-      {page==='crm' && can(session,'crm.view') && <CrmPage token={token} session={session} tourActive={showCrmTour} tourRun={crmTourRun} onStartTour={launchCrmTour} onCloseTour={()=>setShowCrmTour(false)} onOpenFinance={(entry)=>{setFocusedFinanceEntry(entry);setBrowseFinanceKind(entry.kind);setPage('finance');}} onOpenRegistry={()=>setPage('registry')}/>} {page==='dashboard' && qaProfile('dashboard', <DashboardPage key={dashboardVersion} token={token} canManage={can(session,'finance.manage')} onOpenGuide={()=>void openFirstUse()} onViewFinance={(kind)=>{setFinanceIntent(null);setBrowseFinanceKind(kind);setPage('finance');}} onOpenFinance={(kind)=>{setFinanceIntent(kind);setPage('finance');}} onOpenCashflow={()=>setPage('cashflow')}/>)} {page==='alerts' && <AlertsPage token={token} session={session}/>} {page==='cashflow' && <CashflowPage token={token} session={session}/>} {page==='finance' && qaProfile('finance', <FinancePage token={token} session={session} intent={financeIntent} browseKind={browseFinanceKind} onBrowseHandled={()=>setBrowseFinanceKind(null)} onIntentHandled={()=>setFinanceIntent(null)} onOpenPlanning={(entryId)=>{setApprovalEntryIntent(entryId);setPage('planning');}} focusEntry={focusedFinanceEntry}/>)} {page==='statements' && <StatementsPage token={token} session={session} onOpenFinance={()=>setPage('finance')}/>} {page==='dre' && <DrePage token={token}/>} {page==='planning' && qaProfile('planning', <PlanningPage token={token} session={session} focusApprovalEntryId={approvalEntryIntent} onApprovalFocusHandled={()=>setApprovalEntryIntent(null)}/>)} {page==='reports' && <ReportsPage token={token}/>} {page==='recurring' && <RecurringPage token={token} session={session} onOpenEntry={entry=>{setFocusedFinanceEntry(entry);setBrowseFinanceKind(entry.kind);setPage('finance');}}/>} {page==='workspace' && <WorkspacePage token={token} session={session}/>} {page==='registry' && <RegistryPage token={token} session={session}/>} {page==='users' && showUsers && <UsersPage token={token} session={session}/>} {page==='system' && showSystem && <SystemPage token={token}/>} 
+      {page==='crm' && can(session,'crm.view') && <CrmPage token={token} session={session} tourActive={showCrmTour} tourRun={crmTourRun} onStartTour={launchCrmTour} onCloseTour={()=>setShowCrmTour(false)} onOpenFinance={(entry)=>{if(!financeVisible)return;setFocusedFinanceEntry(entry);setBrowseFinanceKind(entry.kind);setPage('finance');}} onOpenRegistry={()=>{if(financeVisible)setPage('registry');}}/>} {financeVisible && page==='dashboard' && qaProfile('dashboard', <DashboardPage key={dashboardVersion} token={token} canManage={can(session,'finance.manage')} onOpenGuide={()=>void openFirstUse()} onViewFinance={(kind)=>{setFinanceIntent(null);setBrowseFinanceKind(kind);setPage('finance');}} onOpenFinance={(kind)=>{setFinanceIntent(kind);setPage('finance');}} onOpenCashflow={()=>setPage('cashflow')}/>)} {financeVisible && page==='alerts' && <AlertsPage token={token} session={session}/>} {financeVisible && page==='cashflow' && <CashflowPage token={token} session={session}/>} {financeVisible && page==='finance' && qaProfile('finance', <FinancePage token={token} session={session} intent={financeIntent} browseKind={browseFinanceKind} onBrowseHandled={()=>setBrowseFinanceKind(null)} onIntentHandled={()=>setFinanceIntent(null)} onOpenPlanning={(entryId)=>{setApprovalEntryIntent(entryId);setPage('planning');}} focusEntry={focusedFinanceEntry}/>)} {financeVisible && page==='statements' && <StatementsPage token={token} session={session} onOpenFinance={()=>setPage('finance')}/>} {financeVisible && page==='dre' && <DrePage token={token}/>} {financeVisible && page==='planning' && qaProfile('planning', <PlanningPage token={token} session={session} focusApprovalEntryId={approvalEntryIntent} onApprovalFocusHandled={()=>setApprovalEntryIntent(null)}/>)} {financeVisible && page==='reports' && <ReportsPage token={token}/>} {financeVisible && page==='recurring' && <RecurringPage token={token} session={session} onOpenEntry={entry=>{setFocusedFinanceEntry(entry);setBrowseFinanceKind(entry.kind);setPage('finance');}}/>} {financeVisible && page==='workspace' && <WorkspacePage token={token} session={session}/>} {financeVisible && page==='registry' && <RegistryPage token={token} session={session}/>} {page==='users' && showUsers && <UsersPage token={token} session={session}/>} {page==='system' && showSystem && <SystemPage token={token}/>} 
     </main>
     {showFirstUse&&<FirstUseGuide token={token} userId={session.user.id} existingAccountId={firstUseContext.existingAccountId} hasOpening={firstUseContext.hasOpening} canViewCrm={can(session,'crm.view')} onOpenCrmTour={launchCrmTour} onDone={closeFirstUse} onSkip={closeFirstUse}/>}
   </div></>;
