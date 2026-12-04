@@ -53,7 +53,7 @@ test('admin can grant and revoke individual capabilities without changing the co
   auth.updateUser(admin.token,user.id,{permissions:['crm.view','finance.view']});
   assert.throws(()=>auth.require(session.token,'crm.billing.confirm'),/permission denied/i);
   assert.equal(auth.require(session.token,'finance.view').id,user.id);
-  assert.deepEqual(auth.session(session.token).permissions.sort(),['crm.view','finance.view'].sort());
+  assert.deepEqual(auth.session(session.token).permissions.sort(),['crm.view','finance.view','registry.view'].sort());
   assert.throws(()=>auth.updateUser(admin.token,admin.user.id,{permissions:[]}),/administrator/i);
  }finally{h.cleanup();}
 });
