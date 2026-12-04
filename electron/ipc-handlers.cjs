@@ -23,6 +23,7 @@ function registerIpcHandlers({ ipcMain, app, dialog, database, auth, finance, re
   ipcMain.handle('auth:session', (_event, token) => auth.session(token));
   ipcMain.handle('auth:logout', (_event, token) => auth.logout(token));
   ipcMain.handle('auth:users:list', (_event, token) => auth.listUsers(token));
+  ipcMain.handle('auth:users:permissions', (_event, token) => auth.permissionCatalog(token));
   ipcMain.handle('auth:users:create', (_event, token, input) => auth.createUser(token, input));
   ipcMain.handle('auth:users:update', (_event, token, userId, input) => auth.updateUser(token, userId, input));
   ipcMain.handle('auth:users:set-active', (_event, token, userId, active) => auth.setUserActive(token, userId, active));
