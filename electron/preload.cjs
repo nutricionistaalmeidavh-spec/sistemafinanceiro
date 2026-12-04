@@ -16,6 +16,8 @@ contextBridge.exposeInMainWorld('financeiro', {
   auth: {
     needsBootstrap: () => ipcRenderer.invoke('auth:needs-bootstrap'),
     bootstrap: (input) => ipcRenderer.invoke('auth:bootstrap', input),
+    recoveryRequest: (email) => ipcRenderer.invoke('auth:recovery:request', email),
+    recoveryConfirm: (input) => ipcRenderer.invoke('auth:recovery:confirm', input),
     login: (login, password) => ipcRenderer.invoke('auth:login', login, password),
     session: (token) => ipcRenderer.invoke('auth:session', token),
     logout: (token) => ipcRenderer.invoke('auth:logout', token),
