@@ -99,4 +99,5 @@ jobs:
           gh release create $tag $assets --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "ArtiSys Financeiro v$v" --notes-file "docs/releases/financeiro-v$v.md" --latest
           if ($LASTEXITCODE -ne 0) { throw 'Falha ao publicar release' }
 
+# v0.1.11: publicação explícita com recuperação de senha e acessos granulares.
 # Publicacao autorizada em main somente apos QA; cada versao usa notas proprias, sem sobrescrever tags.

@@ -22,7 +22,9 @@ contextBridge.exposeInMainWorld('financeiro', {
     session: (token) => ipcRenderer.invoke('auth:session', token),
     logout: (token) => ipcRenderer.invoke('auth:logout', token),
     listUsers: (token) => ipcRenderer.invoke('auth:users:list', token),
+    permissionCatalog: (token) => ipcRenderer.invoke('auth:users:permissions', token),
     createUser: (token, input) => ipcRenderer.invoke('auth:users:create', token, input),
+    updateUser: (token, userId, input) => ipcRenderer.invoke('auth:users:update', token, userId, input),
     setUserActive: (token, userId, active) => ipcRenderer.invoke('auth:users:set-active', token, userId, active),
   },
   finance: {
@@ -96,6 +98,7 @@ contextBridge.exposeInMainWorld('financeiro', {
     update: (token, id, input) => ipcRenderer.invoke('recurrence:update', token, id, input),
     setActive: (token, id, active) => ipcRenderer.invoke('recurrence:set-active', token, id, active),
     generate: (token, asOf) => ipcRenderer.invoke('recurrence:generate', token, asOf),
+    generateNext: (token, id, expectedDueAt) => ipcRenderer.invoke('recurrence:generate-next', token, id, expectedDueAt),
   },
   alerts: {
     list: (token, filters) => ipcRenderer.invoke('alerts:list', token, filters),

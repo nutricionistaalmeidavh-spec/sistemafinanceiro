@@ -24,11 +24,12 @@ export default function RecurringPage({token,session,onOpenEntry}:Props){
   const [search,setSearch]=useState('');
   const [editingRule,setEditingRule]=useState<RecurringRule|null>(null);
   const [form,setForm]=useState(initialForm);
+  const [registerFirst,setRegisterFirst]=useState(true);
   // A prévia é calculada pelo processo financeiro, sem algoritmo de datas no React.
   useEffect(()=>{
     let amountCents=0;
     try{amountCents=toCents(form.amount);}catch{setDraftDates([]);return;}
-    if(amountCents<=0||!/^\\d{4}-\\d{2}-\\d{2}$/.test(form.startDate)){setDraftDates([]);return;}
+    if(amountCents<=0||!/^\d{4}-\d{2}-\d{2}$/.test(form.startDate)){setDraftDates([]);return;}
     let cancelled=false;
     void api.recurrence.preview(token,{startDate:form.startDate,dueDay:Number(form.dueDay),
       intervalMonths:Number(form.intervalMonths),intervalDays:form.intervalDays?Number(form.intervalDays):null,
@@ -75,9 +76,9 @@ export default function RecurringPage({token,session,onOpenEntry}:Props){
         ...(kind==='PAYABLE'?{creditorId:form.counterpartyId||null}:{customerId:form.counterpartyId||null})
       };
       if(editingRule) await api.recurrence.update(token,editingRule.id,input);
-      else {await api.recurrence.create(token,input);await api.recurrence.generate(token,today());}
+      else {await api.recurrence.create(token,{...input,registerFirst});}
       setEditingRule(null);setForm(initialForm());await reload();
-      setNotice('Recorrência salva. As parcelas já geradas permanecem inalteradas.');
+      setNotice(editingRule?'Recorrência atualizada. Parcelas já geradas permanecem inalteradas.':registerFirst?'Recorrência salva. Consulte a primeira parcela em Pagar / Receber.':'Recorrência salva como previsão; nenhum lançamento antecipado foi criado.');
     }catch(err){setError(err instanceof Error?err.message:String(err));}
     finally{setBusy(false);}
   }
@@ -96,6 +97,12 @@ export default function RecurringPage({token,session,onOpenEntry}:Props){
       setNotice(generated.length?String(generated.length)+' parcela(s) gerada(s).':'Nenhuma parcela nova; não houve duplicação.');
     }catch(err){setError(err instanceof Error?err.message:String(err));}
     finally{setBusy(false);}
+  }
+  async function generateNext(rule:RecurringRule){
+    if(busy)return;
+    setBusy(true);setError('');
+    try{const rows=await api.recurrence.generateNext(token,rule.id,rule.nextDueAt);await reload();setNotice(rows.length?'Parcela registrada em Pagar / Receber, sem baixa automática.':'Nenhuma parcela nova gerada.');}
+    catch(err){setError(err instanceof Error?err.message:String(err));}finally{setBusy(false);}
   }
   async function viewHistory(rule:RecurringRule) {
     try {
@@ -150,6 +157,7 @@ export default function RecurringPage({token,session,onOpenEntry}:Props){
         <p className="muted">Previsão, não lançamento: não altera saldos. O reajuste anual é calculado sobre o valor base e aplicado às parcelas futuras.</p>
         <div className="chip-row">{draftDates.length?draftDates.map(occurrence=><span className="badge" key={occurrence.dueAt}>{occurrence.dueAt.split('-').reverse().join('/')} · {brl(occurrence.amountCents)}</span>):<span className="muted">Nenhuma parcela prevista com estes limites.</span>}</div>
       </section>
+      {!editingRule&&<label className="wide"><input type="checkbox" checked={registerFirst} onChange={e=>setRegisterFirst(e.target.checked)}/> Registrar primeira parcela em Pagar / Receber agora (sem pagamento ou recebimento automático)</label>}
       <button className="primary-button" type="submit" disabled={busy}>{busy?'Salvando…':editingRule?'Salvar alterações':'Salvar recorrência'}</button>
       {editingRule&&<button className="secondary-button" type="button" onClick={()=>{setEditingRule(null);setForm(initialForm());}}>Cancelar edição</button>}
     </form>}
@@ -161,6 +169,7 @@ export default function RecurringPage({token,session,onOpenEntry}:Props){
         <td><span className={`badge ${rule.lifecycleStatus==='ACTIVE'?'badge-settled':'badge-cancelled'}`}>{rule.lifecycleStatus==='ACTIVE'?'Ativa':rule.lifecycleStatus==='PAUSED'?'Pausada':'Concluída'}</span></td>
         <td>{upcoming.filter(item=>item.ruleId===rule.id).slice(0,3).map(item=>item.dueAt.split('-').reverse().join('/')+' · '+brl(item.amountCents)).join(' / ')||'Sem próximas parcelas'}</td>
         <td>{editable&&<div className="row-actions">
+          {rule.lifecycleStatus==='ACTIVE'&&<button type="button" className="secondary-button small" disabled={busy} onClick={()=>void generateNext(rule)}>Lançar próxima parcela</button>}
           <button type="button" className="secondary-button small" onClick={()=>edit(rule)}><Pencil size={14}/> Editar</button>
           {rule.lifecycleStatus!=='COMPLETED'&&<button type="button" className="secondary-button small" onClick={()=>void toggle(rule)}>{rule.active?<Pause size={14}/>:<Play size={14}/>} {rule.active?'Pausar':'Ativar'}</button>}
         </div>}<button type="button" className="secondary-button small" onClick={()=>void viewHistory(rule)}>Ver lançamentos</button></td>

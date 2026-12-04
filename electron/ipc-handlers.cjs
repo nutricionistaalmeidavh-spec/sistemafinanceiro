@@ -23,7 +23,9 @@ function registerIpcHandlers({ ipcMain, app, dialog, database, auth, finance, re
   ipcMain.handle('auth:session', (_event, token) => auth.session(token));
   ipcMain.handle('auth:logout', (_event, token) => auth.logout(token));
   ipcMain.handle('auth:users:list', (_event, token) => auth.listUsers(token));
+  ipcMain.handle('auth:users:permissions', (_event, token) => auth.permissionCatalog(token));
   ipcMain.handle('auth:users:create', (_event, token, input) => auth.createUser(token, input));
+  ipcMain.handle('auth:users:update', (_event, token, userId, input) => auth.updateUser(token, userId, input));
   ipcMain.handle('auth:users:set-active', (_event, token, userId, active) => auth.setUserActive(token, userId, active));
 
   // CRM is an isolated commercial domain; only confirmation calls FinanceService.
@@ -168,7 +170,8 @@ function registerIpcHandlers({ ipcMain, app, dialog, database, auth, finance, re
   ipcMain.handle('recurrence:list', (_event, token, filters) => { auth.require(token, 'finance.view'); return recurrence.listRules(filters || {}); });
   ipcMain.handle('recurrence:upcoming', (_event, token, filters) => { auth.require(token, 'finance.view'); return recurrence.listUpcoming(filters || {}); });
   ipcMain.handle('recurrence:preview', (_event, token, input) => { auth.require(token, 'finance.view'); return recurrence.previewRule(input || {}); });
-  ipcMain.handle('recurrence:create', (event, token, input) => { const actor = auth.require(token, 'finance.manage'); return broadcast(event, recurrence.createRule(input, actor)); });
+  ipcMain.handle('recurrence:create', (event, token, input) => { const actor = auth.require(token, 'finance.manage'); return broadcast(event, input?.registerFirst === true ? recurrence.createCommittedRule(input, actor) : recurrence.createRule(input, actor)); });
+  ipcMain.handle('recurrence:generate-next', (event, token, id, expectedDueAt) => { const actor = auth.require(token, 'finance.manage'); return broadcast(event, recurrence.generateNext(id, expectedDueAt, actor)); });
   ipcMain.handle('recurrence:update', (event, token, id, input) => { const actor = auth.require(token, 'finance.manage'); return broadcast(event, recurrence.updateRule(id, input, actor)); });
   ipcMain.handle('recurrence:set-active', (event, token, id, active) => { const actor = auth.require(token, 'finance.manage'); return broadcast(event, recurrence.setRuleActive(id, active, actor)); });
   ipcMain.handle('recurrence:generate', (event, token, asOf) => { const actor = auth.require(token, 'finance.manage'); return broadcast(event, recurrence.generateDue({ asOf, actor })); });
@@ -262,7 +265,7 @@ function registerIpcHandlers({ ipcMain, app, dialog, database, auth, finance, re
   ipcMain.handle('lan:pairing-code', (_event, token) => { const actor = auth.require(token, 'system.manage'); return lan.createPairingCode(actor); });
 
   ipcMain.handle('registry:customers:list', (_event, token, filters) => { auth.require(token, 'registry.view'); return registry.listCustomers(filters || {}); });
-  ipcMain.handle('registry:customers:page', (_event, token, filters) => { auth.require(token, 'registry.view'); return registry.listCustomersPage(filters || {}); });
+  ipcMain.handle('registry:customers:page', (_event, token, filters) => { try { auth.require(token, 'registry.view'); } catch { auth.require(token, 'crm.view'); } return registry.listCustomersPage(filters || {}); });
   ipcMain.handle('registry:customers:get', (_event, token, id) => { auth.require(token, 'registry.view'); return registry.getCustomer(id); });
   ipcMain.handle('registry:customers:save', (_event, token, input) => { const actor = auth.require(token, 'registry.manage'); return registry.saveCustomer(input, actor); });
   ipcMain.handle('registry:customers:set-active', (_event, token, id, active) => { const actor = auth.require(token, 'registry.manage'); return registry.setCustomerActive(id, active, actor); });

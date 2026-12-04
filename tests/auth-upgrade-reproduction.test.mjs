@@ -8,7 +8,7 @@ const require=createRequire(import.meta.url);
 const { DatabaseService }=require('../electron/services/database.cjs');
 const { createAuthService }=require('../electron/services/auth-service.cjs');
 
-test('v13 -> v14 SQLite upgrade and process restart: old session rejected, existing credentials preserved',()=>{
+test('v13 -> v15 SQLite upgrade and process restart: old session rejected, existing credentials preserved',()=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'finance-auth-upgrade-'));
   const dataDir=path.join(root,'profile'), oldMigrations=path.join(root,'migrations13');
   const migrationsDir=path.resolve('database/migrations');
@@ -30,7 +30,7 @@ test('v13 -> v14 SQLite upgrade and process restart: old session rejected, exist
     service.close();
     service=new DatabaseService({dataDir,migrationsDir});
     service.open();
-    assert.equal(service.health().userVersion,14);
+    assert.equal(service.health().userVersion,15);
     const after=service.connection().prepare("SELECT password_hash,password_salt,active FROM users WHERE login='admin'").get();
     assert.deepEqual(after,before);
     const restarted=createAuthService({db:service.connection()});
@@ -38,6 +38,6 @@ test('v13 -> v14 SQLite upgrade and process restart: old session rejected, exist
     assert.throws(()=>restarted.session(previous.token),/authentication required/);
     assert.equal(restarted.authenticate('admin',password).user.id,previous.user.id);
     assert.throws(()=>restarted.authenticate('admin','Wrong-password-2026'),/invalid login or password/);
-    console.log('AUTH_UPGRADE_V13_V14: old session rejected; same password accepted; credentials unchanged');
+    console.log('AUTH_UPGRADE_V13_V15: old session rejected; same password accepted; credentials unchanged');
   } finally { service?.close(); fs.rmSync(root,{recursive:true,force:true}); }
 });

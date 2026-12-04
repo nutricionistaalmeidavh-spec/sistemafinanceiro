@@ -377,6 +377,29 @@ try {
     console.log('REACT_RENDER_PROFILER_OK '+JSON.stringify(Object.fromEntries(Object.entries(renders).map(([name,v])=>[name,{commits:v.commits,totalMs:v.totalMs,maxMs:v.maxMs}]))));
   }
 
+  // Exercise the actual access editor, restricted login and menu visibility.
+  await page.getByTestId('nav-users').click();
+  await page.getByRole('button',{name:'Novo usuário'}).click();
+  const accessForm=page.getByTestId('user-access-form');
+  await accessForm.getByLabel('Nome',{exact:true}).fill('Comercial restrito QA');
+  await accessForm.getByLabel('Login',{exact:true}).fill('comercial.restrito.qa');
+  await accessForm.getByLabel('Senha',{exact:true}).fill(qaPassword);
+  await accessForm.getByRole('button',{name:'Comercial',exact:true}).click();
+  await accessForm.getByRole('button',{name:'Criar usuário',exact:true}).click();
+  await page.getByRole('row').filter({hasText:'Comercial restrito QA'}).waitFor({timeout:15000});
+  await page.getByTestId('logout').click();
+  await page.getByLabel('Usuário',{exact:true}).fill('comercial.restrito.qa');
+  await page.getByLabel('Senha',{exact:true}).fill(qaPassword);
+  await page.getByRole('button',{name:'Entrar',exact:true}).click();
+  await page.getByTestId('page-crm').waitFor({timeout:20000});
+  for(const nav of ['finance','dashboard','users','system','registry'])if(await page.getByTestId('nav-'+nav).count())throw new Error('Unexpected navigation access: '+nav);
+  await page.getByTestId('logout').click();
+  await page.getByLabel('Usuário',{exact:true}).fill('admin');
+  await page.getByLabel('Senha',{exact:true}).fill(qaPassword);
+  await page.getByRole('button',{name:'Entrar',exact:true}).click();
+  await page.getByTestId('app-shell').waitFor({timeout:20000});
+  console.log('GRANULAR_ACCESS_UI_OK');
+
   // Mobile-first and keyboard regression check against the real Electron renderer.
   await page.setViewportSize({width:390,height:844});
   await page.getByTestId('mobile-nav-toggle').click();

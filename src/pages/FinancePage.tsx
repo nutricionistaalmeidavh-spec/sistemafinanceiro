@@ -192,18 +192,17 @@ export default function FinancePage({ token, session, intent, browseKind, onBrow
       };
       if (editingEntry) await api.finance.updateEntry(token, editingEntry.id, input);
       else if (recurring) {
-        await api.recurrence.create(token, {...input, startDate:form.dueAt,dueDay:Number(form.dueAt.slice(-2)),
+        await api.recurrence.create(token, {...input, registerFirst:true, startDate:form.dueAt,dueDay:Number(form.dueAt.slice(-2)),
           intervalMonths:Number(recurrenceOptions.intervalMonths),intervalDays:recurrenceOptions.intervalDays?Number(recurrenceOptions.intervalDays):null,
           endDate:recurrenceOptions.endDate||null,maxOccurrences:recurrenceOptions.maxOccurrences?Number(recurrenceOptions.maxOccurrences):null,
           annualAdjustmentBps:Math.round(Number(recurrenceOptions.annualAdjustmentPct.replace(',','.'))*100)});
-        await api.recurrence.generate(token,today());
       } else await api.finance.createEntry(token,input);
       setForm({ description:'', amount:'', dueAt:today(), accountId:'', categoryId:'', counterpartyId:'' });
       allocationRequest.current++;setCenterSplits(emptyCenterSplit());setSplitCenters(false);setAllocationsDirty(false);
       setEntryDrawerOpen(false);
       setEditingEntry(null);
       setRecurring(false);
-      setNotice(editingEntry?'Lançamento atualizado e auditado.':recurring?'Recorrência cadastrada. Próximos vencimentos serão gerados automaticamente.':'Lançamento salvo.');
+      setNotice(editingEntry?'Lançamento atualizado e auditado.':recurring?'Recorrência cadastrada com a primeira parcela em aberto. Próximos vencimentos serão gerados automaticamente.':'Lançamento salvo.');
       
     } catch (err) { setDrawerError(err instanceof Error ? err.message : String(err)); }
     finally{setBusy(false);}
@@ -348,8 +347,8 @@ export default function FinancePage({ token, session, intent, browseKind, onBrow
           <label>Vencimento<input disabled={editingEntry?.sourceType==='CRM_QUOTE_INSTALLMENT'} type="date" value={form.dueAt} onChange={(e)=>setForm({...form,dueAt:e.target.value})} required/></label>
           <label>Categoria<select value={form.categoryId} onChange={(e)=>setForm({...form,categoryId:e.target.value})}><option value="">Sem categoria</option>{categories.map((x)=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
           <label className="wide">Pesquisar {kind==='PAYABLE'?'credor':'cliente'}<input aria-label="Buscar contraparte" value={partyLookup} onChange={e=>setPartyLookup(e.target.value)} placeholder="Digite nome, contato ou documento"/></label>
-          <label>{kind==='PAYABLE'?'Credor':'Cliente'}<select disabled={editingEntry?.sourceType==='CRM_QUOTE_INSTALLMENT'} value={form.counterpartyId} onChange={(e)=>setForm({...form,counterpartyId:e.target.value})}><option value="">Não informado</option>{counterparties.map((x)=><option key={x.id} value={x.id}>{x.name}</option>)}</select>{editingEntry?.sourceType!=='CRM_QUOTE_INSTALLMENT'&&<button type="button" className="secondary-button small" onClick={()=>setShowPartyForm(v=>!v)}>Cadastrar {kind==='PAYABLE'?'credor':'cliente'}</button>}</label>
-          {showPartyForm&&<div className="wide inline-fields"><label className="wide">Nome da contraparte<input value={partyName} onChange={e=>setPartyName(e.target.value)}/></label><button type="button" className="secondary-button" disabled={busy||!partyName.trim()} onClick={()=>void createParty({preventDefault:()=>{}} as FormEvent)}>Salvar cadastro</button></div>}
+          <label>{kind==='PAYABLE'?'Credor':'Cliente'}<select disabled={editingEntry?.sourceType==='CRM_QUOTE_INSTALLMENT'} value={form.counterpartyId} onChange={(e)=>setForm({...form,counterpartyId:e.target.value})}><option value="">Não informado</option>{counterparties.map((x)=><option key={x.id} value={x.id}>{x.name}</option>)}</select>{can(session,'registry.manage')&&editingEntry?.sourceType!=='CRM_QUOTE_INSTALLMENT'&&<button type="button" className="secondary-button small" onClick={()=>setShowPartyForm(v=>!v)}>Cadastrar {kind==='PAYABLE'?'credor':'cliente'}</button>}</label>
+          {showPartyForm&&can(session,'registry.manage')&&<div className="wide inline-fields"><label className="wide">Nome da contraparte<input value={partyName} onChange={e=>setPartyName(e.target.value)}/></label><button type="button" className="secondary-button" disabled={busy||!partyName.trim()} onClick={()=>void createParty({preventDefault:()=>{}} as FormEvent)}>Salvar cadastro</button></div>}
           <label className="wide">Conta<select value={form.accountId} onChange={(e)=>setForm({...form,accountId:e.target.value})}><option value="">Definir na baixa</option>{accounts.map((x)=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
           <div className="wide cost-center-panel" data-testid="finance-cost-center-section">
             <div className="panel-title"><div><strong>Centro de custo</strong><small>Opcional. Vincule uma obra, departamento ou projeto sem sair deste lançamento.</small></div></div>
