@@ -7,6 +7,8 @@ const args=process.argv.slice(2);
 const arg=(name,fallback='')=>{const i=args.indexOf(name);return i>=0?args[i+1]||'':fallback;};
 const privatePath=arg('--private-key');
 const customer=arg('--customer');
+const recoveryEmail=arg('--email').trim().toLowerCase();
+if(recoveryEmail&&(recoveryEmail.length>254||!/^\S+@[^\s@]+\.[^\s@]+$/.test(recoveryEmail)))throw Error('E-mail de recuperação inválido.');
 const type=arg('--type','TRIAL').toUpperCase();
 const days=Number(arg('--days','14'));
 const outCode=arg('--out-code');
@@ -15,7 +17,7 @@ const knownKey=path.resolve(arg('--public-key','electron/services/license-public
 const root=process.cwd();
 if(!privatePath||!customer.trim()||customer.trim().length>150||!outCode||!['TRIAL','TERM','PERPETUAL'].includes(type)||
   (type!=='PERPETUAL'&&(!Number.isInteger(days)||days<1||(type==='TRIAL'&&days>14)))){
-  console.error('Uso: node scripts/issue-license.mjs --private-key /seguro/issuer-private.pem --customer "Nome" --type TRIAL|TERM|PERPETUAL --days 14 --out-code /seguro/codigo.txt [--catalog licenses/catalog.json]');
+  console.error('Uso: node scripts/issue-license.mjs --private-key /seguro/issuer-private.pem --customer "Nome" --type TRIAL|TERM|PERPETUAL --days 14 --out-code /seguro/codigo.txt [--email cliente@exemplo.com] [--catalog licenses/catalog.json]');
   process.exit(2);
 }
 const keyPath=path.resolve(privatePath);
@@ -33,6 +35,7 @@ const readable=raw.match(/.{4}/g).join('-');
 const now=new Date();
 const payload={
   product:'artisys-financeiro',licenseId:'LICENSE-'+randomUUID(),customer:customer.trim(),
+  ...(recoveryEmail?{recoveryEmail}:{}),
   issuedAt:now.toISOString(),
   ...(type==='PERPETUAL'?{}:{expiresAt:new Date(now.getTime()+days*86400000).toISOString()}),
   type
@@ -59,6 +62,7 @@ fs.mkdirSync(path.dirname(catalogFile),{recursive:true});
 fs.writeFileSync(catalogFile,JSON.stringify(catalog,null,2)+'\n');
 console.log('Código:',readable);
 console.log('Cliente:',customer.trim());
+console.log('ID da licença:',payload.licenseId);
 console.log('Tipo:',type);
 console.log('Validade:',payload.expiresAt||'permanente');
 console.log('Código salvo em:',codePath);
