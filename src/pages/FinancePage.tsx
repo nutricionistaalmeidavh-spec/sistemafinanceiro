@@ -192,18 +192,17 @@ export default function FinancePage({ token, session, intent, browseKind, onBrow
       };
       if (editingEntry) await api.finance.updateEntry(token, editingEntry.id, input);
       else if (recurring) {
-        await api.recurrence.create(token, {...input, startDate:form.dueAt,dueDay:Number(form.dueAt.slice(-2)),
+        await api.recurrence.create(token, {...input, registerFirst:true, startDate:form.dueAt,dueDay:Number(form.dueAt.slice(-2)),
           intervalMonths:Number(recurrenceOptions.intervalMonths),intervalDays:recurrenceOptions.intervalDays?Number(recurrenceOptions.intervalDays):null,
           endDate:recurrenceOptions.endDate||null,maxOccurrences:recurrenceOptions.maxOccurrences?Number(recurrenceOptions.maxOccurrences):null,
           annualAdjustmentBps:Math.round(Number(recurrenceOptions.annualAdjustmentPct.replace(',','.'))*100)});
-        await api.recurrence.generate(token,today());
       } else await api.finance.createEntry(token,input);
       setForm({ description:'', amount:'', dueAt:today(), accountId:'', categoryId:'', counterpartyId:'' });
       allocationRequest.current++;setCenterSplits(emptyCenterSplit());setSplitCenters(false);setAllocationsDirty(false);
       setEntryDrawerOpen(false);
       setEditingEntry(null);
       setRecurring(false);
-      setNotice(editingEntry?'Lançamento atualizado e auditado.':recurring?'Recorrência cadastrada. Próximos vencimentos serão gerados automaticamente.':'Lançamento salvo.');
+      setNotice(editingEntry?'Lançamento atualizado e auditado.':recurring?'Recorrência cadastrada com a primeira parcela em aberto. Próximos vencimentos serão gerados automaticamente.':'Lançamento salvo.');
       
     } catch (err) { setDrawerError(err instanceof Error ? err.message : String(err)); }
     finally{setBusy(false);}
