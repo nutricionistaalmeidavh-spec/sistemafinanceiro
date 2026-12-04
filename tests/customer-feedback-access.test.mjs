@@ -36,3 +36,38 @@ test('commercial role can manage CRM but cannot access or mutate finance or user
   for(const permission of ['finance.view','finance.manage','registry.manage','users.view','users.manage','crm.billing.confirm','system.manage'])assert.throws(()=>auth.require(session.token,permission),/permission denied/i);
  }finally{h.cleanup();}
 });
+
+test('admin can grant and revoke individual capabilities without changing the commercial preset',()=>{
+ const h=createHarness();
+ try{
+  const auth=createAuthService({db:h.db});
+  auth.bootstrapAdmin({password:'admin-test-password'});
+  const admin=auth.authenticate('admin','admin-test-password');
+  const user=auth.createUser(admin.token,{name:'Vendas',login:'vendas',password:'sales-test-password',role:'CRM',permissions:['crm.view','crm.manage','crm.billing.confirm']});
+  const session=auth.authenticate('vendas','sales-test-password');
+  assert.equal(auth.require(session.token,'crm.billing.confirm').id,user.id);
+  assert.throws(()=>auth.require(session.token,'finance.view'),/permission denied/i);
+  assert.throws(()=>auth.updateUser(session.token,user.id,{permissions:['*']}),/permission denied/i);
+  assert.throws(()=>auth.updateUser(admin.token,user.id,{permissions:['*']}),/invalid permission/i);
+  assert.throws(()=>auth.updateUser(admin.token,user.id,{permissions:['users.manage']}),/invalid permission/i);
+  auth.updateUser(admin.token,user.id,{permissions:['crm.view','finance.view']});
+  assert.throws(()=>auth.require(session.token,'crm.billing.confirm'),/permission denied/i);
+  assert.equal(auth.require(session.token,'finance.view').id,user.id);
+  assert.deepEqual(auth.session(session.token).permissions.sort(),['crm.view','finance.view'].sort());
+  assert.throws(()=>auth.updateUser(admin.token,admin.user.id,{permissions:[]}),/administrator/i);
+ }finally{h.cleanup();}
+});
+
+test('write permissions require their corresponding read permission; empty access is valid',()=>{
+ const h=createHarness();
+ try{
+  const auth=createAuthService({db:h.db});
+  auth.bootstrapAdmin({password:'admin-test-password'});
+  const admin=auth.authenticate('admin','admin-test-password');
+  const user=auth.createUser(admin.token,{name:'Teste',login:'teste',password:'test-user-password',role:'READONLY',permissions:['crm.quotes']});
+  const session=auth.authenticate('teste','test-user-password');
+  assert.deepEqual(session.permissions.sort(),['crm.quotes','crm.view']);
+  auth.updateUser(admin.token,user.id,{permissions:[]});
+  assert.deepEqual(auth.session(session.token).permissions,[]);
+ }finally{h.cleanup();}
+});
