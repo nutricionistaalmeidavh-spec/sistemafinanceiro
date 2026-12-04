@@ -132,7 +132,7 @@ export default function CrmPage({token,session,onOpenFinance,onOpenRegistry,tour
  const load=useCallback(async()=>{
   const [l,o,t,c,a,cats,m,pipelinesData,ownersData]=await Promise.all([
    api.crm.listLeadsPage(token,{limit:100}),api.crm.listOpportunitiesPage(token,{limit:100}),api.crm.listTasksPage(token,{limit:100}),
-   api.registry.listCustomersPage(token,{limit:100}),api.finance.listAccounts(token),api.registry.listCategories(token),
+   api.registry.listCustomersPage(token,{limit:100}),can(session,'finance.view')?api.finance.listAccounts(token):Promise.resolve([] as FinanceAccount[]),can(session,'registry.view')?api.registry.listCategories(token):Promise.resolve([] as FinancialCategory[]),
    api.crm.metrics(token),api.crmIntelligence.listPipelines(token),api.crmIntelligence.listOwners(token)
   ]);
   setLeads(l.items);setLeadCursor(l.nextCursor);setLeadTotal(l.total||0);
@@ -141,7 +141,7 @@ export default function CrmPage({token,session,onOpenFinance,onOpenRegistry,tour
   setTasks(t.items);setTaskCursor(t.nextCursor);setTaskTotal(t.total||0);setCustomers(c.items);setAccounts(a);
   setCategories(cats.filter(x=>x.nature==='REVENUE'));setMetrics(m);
   setPipelines(pipelinesData);setOwners(ownersData);
- },[api,token]);
+ },[api,token,session]);
  const loadDetail=useCallback(async(id:string)=>{
   const [a,q,b,h]=await Promise.all([
    api.crm.listActivities(token,id),api.crm.listQuotes(token,id),api.crm.listBillingLinks(token,id),api.crm.listStageHistory(token,id)
@@ -419,7 +419,7 @@ export default function CrmPage({token,session,onOpenFinance,onOpenRegistry,tour
    </form>}
    <div className="panel table-panel table-scroll"><table><thead><tr><th>Lead</th><th>Contato</th><th>Origem</th><th>Situação</th><th>Ações</th></tr></thead><tbody>
     {leads.map(l=><tr key={l.id}><td><strong>{l.name}</strong><small>{l.document||'Sem documento'}</small></td><td>{l.phone||l.email||'—'}</td><td>{l.source}</td><td>{leadNames[l.status]}</td><td><div className="crm-lead-actions">
-      {editable&&l.status!=='CONVERTED'&&<button type="button" className="secondary-button small" onClick={()=>{setEditingLeadId(l.id);setLeadForm({name:l.name,document:l.document||'',phone:l.phone||'',email:l.email||'',source:l.source,notes:l.notes||''});}}>Editar</button>}{l.status==='CONVERTED'&&<button type="button" className="secondary-button small" onClick={onOpenRegistry}>Editar cliente em Cadastros</button>}
+      {editable&&l.status!=='CONVERTED'&&<button type="button" className="secondary-button small" onClick={()=>{setEditingLeadId(l.id);setLeadForm({name:l.name,document:l.document||'',phone:l.phone||'',email:l.email||'',source:l.source,notes:l.notes||''});}}>Editar</button>}{l.status==='CONVERTED'&&can(session,'registry.manage')&&<button type="button" className="secondary-button small" onClick={onOpenRegistry}>Editar cliente em Cadastros</button>}
       {editable&&l.status!=='CONVERTED'&&<select aria-label={'Status de '+l.name} disabled={busy} value={l.status} onChange={e=>void run(()=>api.crm.setLeadStatus(token,l.id,e.target.value as 'NEW'|'QUALIFIED'|'DISCARDED'),'Status do lead atualizado.')}><option value="NEW">Novo</option><option value="QUALIFIED">Qualificado</option><option value="DISCARDED">Descartado</option></select>}
       {convertible&&!l.customerId&&l.status!=='DISCARDED'&&<button type="button" className="secondary-button small" disabled={busy} onClick={()=>void run(()=>api.crm.convertLead(token,l.id,{}),'Lead convertido usando o cadastro canônico.')}>Converter</button>}
     </div></td></tr>)}
@@ -509,7 +509,7 @@ export default function CrmPage({token,session,onOpenFinance,onOpenRegistry,tour
       <h3>Gerar recebível com confirmação</h3>
       {billingLinks.length>0?<><p className="success-box"><Check size={15}/> {billingLinks.length} parcela(s) vinculada(s) ao Financeiro.</p>
        {billingLinks.some(l=>!l.entry||l.entry.amountCents!==l.amount_cents||l.entry.dueAt!==l.due_at)&&<p className="error-box" role="alert">Há divergência histórica entre o vínculo CRM e o lançamento financeiro. Verifique os documentos originais antes de corrigir.</p>}
-       {billingLinks.map(l=><div key={l.id} className="crm-billing-row"><span>Parcela {l.installment_no} · {niceDate(l.entry?.dueAt||l.due_at)} <small>({l.entry?financeNames[l.entry.status]:'Não localizada'})</small></span><div className="crm-billing-actions"><strong>{brl(l.entry?.amountCents??l.amount_cents)}</strong>{l.entry&&<button type="button" className="secondary-button small" onClick={()=>onOpenFinance(l.entry!)}>Abrir no Financeiro</button>}</div></div>)}</>:<>
+       {billingLinks.map(l=><div key={l.id} className="crm-billing-row"><span>Parcela {l.installment_no} · {niceDate(l.entry?.dueAt||l.due_at)} <small>({l.entry?financeNames[l.entry.status]:'Não localizada'})</small></span><div className="crm-billing-actions"><strong>{brl(l.entry?.amountCents??l.amount_cents)}</strong>{l.entry&&can(session,'finance.view')&&<button type="button" className="secondary-button small" onClick={()=>onOpenFinance(l.entry!)}>Abrir no Financeiro</button>}</div></div>)}</>:<>
        {!deal.customerId&&<p className="muted">Converta o lead em cliente antes de preparar a cobrança.</p>}
        <div className="crm-billing-inputs">
         <label>Parcelas<select value={billing.installments} onChange={e=>{setBilling({...billing,installments:e.target.value});setPreview(null);}}>{Array.from({length:24},(_,i)=>i+1).map(v=><option key={v} value={v}>{v}x</option>)}</select></label>
